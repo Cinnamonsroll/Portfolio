@@ -12,6 +12,12 @@ export function slugify(title: string): string {
     .replace(/^-|-$/g, "");
 }
 
+const VIDEO_EXTENSION_RE = /\.(mp4|webm|mov|m4v|ogv)$/i;
+
+export function isVideoSrc(src: string): boolean {
+  return VIDEO_EXTENSION_RE.test(src.split(/[?#]/)[0]);
+}
+
 export function formatDate(dateStr: string, short?: boolean): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   const date = dateStr.length <= 7 ? new Date(y, m - 1) : new Date(y, m - 1, d);

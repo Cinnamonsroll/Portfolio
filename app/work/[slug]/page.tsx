@@ -4,6 +4,7 @@ import "highlight.js/styles/github-dark.css";
 import { projects } from "@/lib/data/projects";
 import { getMarkdownContent } from "@/lib/data/content";
 import { renderMarkdown } from "@/lib/markdown";
+import { isVideoSrc } from "@/lib/utils";
 import { ProjectPageClient } from "./client";
 import { JsonLd } from "@/components/seo/json-ld";
 import { DiscordEmbed } from "@/components/seo/discord-embed";
@@ -83,12 +84,13 @@ export default async function WorkPage({
   const contentHtml = renderContentToHtml(content, project.images ?? []);
   const url = `${SITE_URL}/work/${slug}`;
 
-  const gallery =
+  const gallery = (
     project.images && project.images.length > 0
       ? project.images
       : project.hero
         ? [project.hero]
-        : [];
+        : []
+  ).filter((image) => !isVideoSrc(image.src));
 
   return (
     <>

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" fill="none">
+  <rect width="1200" height="600" fill="#0f0f1a"/>
+
+  <defs>
+    <pattern id="g" width="48" height="48" patternUnits="userSpaceOnUse">
+      <line x1="48" y1="0" x2="48" y2="48" stroke="#1a1a2e" stroke-width="0.5"/>
+      <line x1="0" y1="48" x2="48" y2="48" stroke="#1a1a2e" stroke-width="0.5"/>
+    </pattern>
+    <radialGradient id="gl" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e8c44a" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#e8c44a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="600" fill="url(#g)"/>
+  <rect width="1200" height="600" fill="url(#gl)"/>
+
+  <rect x="0" y="0" width="1200" height="1" fill="#e8c44a" opacity="0.15"/>
+  <rect x="0" y="599" width="1200" height="1" fill="#e8c44a" opacity="0.25"/>
+
+  <rect x="60" y="60" width="16" height="16" rx="4" stroke="#e8c44a" stroke-width="1.5" opacity="0.3"/>
+  <rect x="1124" y="524" width="16" height="16" rx="4" stroke="#e8c44a" stroke-width="1.5" opacity="0.3"/>
+
+  <!-- Concentric sound rings -->
+  <g opacity="0.18">
+    <circle cx="600" cy="270" r="90" stroke="#e8c44a" stroke-width="1" fill="none"/>
+    <circle cx="600" cy="270" r="130" stroke="#e8c44a" stroke-width="0.75" fill="none" stroke-dasharray="3 7"/>
+    <circle cx="600" cy="270" r="170" stroke="#e8c44a" stroke-width="0.5" fill="none" stroke-dasharray="2 10"/>
+  </g>
+
+  <!-- Microphone -->
+  <g transform="translate(600, 270)">
+    <rect x="-16" y="-46" width="32" height="58" rx="9" fill="#1a1a2e" stroke="#e8c44a" stroke-width="1.5"/>
+    <rect x="-6" y="-38" width="12" height="36" rx="6" fill="#e8c44a" opacity="0.85"/>
+
+    <path d="M-22,12 Q-22,38 0,38 Q22,38 22,12" stroke="#e8c44a" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+    <path d="M0,38 L0,54" stroke="#e8c44a" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M-18,54 L18,54" stroke="#e8c44a" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Waveform bars -->
+  <g transform="translate(470, 398)">
+    <rect x="0"   y="14" width="7" height="12" rx="2" fill="#e8c44a" opacity="0.35"/>
+    <rect x="13"  y="6"  width="7" height="28" rx="2" fill="#e8c44a" opacity="0.5"/>
+    <rect x="26"  y="0"  width="7" height="40" rx="2" fill="#e8c44a" opacity="0.7"/>
+    <rect x="39"  y="10" width="7" height="20" rx="2" fill="#e8c44a" opacity="0.55"/>
+    <rect x="52"  y="4"  width="7" height="32" rx="2" fill="#e8c44a" opacity="0.65"/>
+    <rect x="65"  y="12" width="7" height="16" rx="2" fill="#e8c44a" opacity="0.4"/>
+    <rect x="78"  y="2"  width="7" height="36" rx="2" fill="#e8c44a" opacity="0.6"/>
+    <rect x="91"  y="8"  width="7" height="24" rx="2" fill="#e8c44a" opacity="0.45"/>
+    <rect x="104" y="0"  width="7" height="40" rx="2" fill="#e8c44a" opacity="0.7"/>
+    <rect x="117" y="14" width="7" height="12" rx="2" fill="#e8c44a" opacity="0.35"/>
+  </g>
+
+  <!-- Title -->
+  <text x="600" y="478" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="56" font-weight="700" fill="#f0ebe3" letter-spacing="-0.02em">VoiceID</text>
+
+  <text x="600" y="506" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="17" fill="#a89f93" letter-spacing="0.01em">Sign in with your voice</text>
+</svg>

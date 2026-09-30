@@ -141,6 +141,21 @@ body {
   color: var(--text-primary);
 }
 
+.prose-custom video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  background: #000;
+  box-shadow: 0 0 0 1px var(--accent);
+  transition: box-shadow 0.3s;
+}
+
+.prose-custom video:hover {
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 4px 24px rgba(232, 196, 74, 0.1);
+}
+
 .prose-custom {
   min-width: 0;
 }

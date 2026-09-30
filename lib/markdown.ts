@@ -7,7 +7,12 @@ import rust from "highlight.js/lib/languages/rust";
 import xml from "highlight.js/lib/languages/xml";
 import css from "highlight.js/lib/languages/css";
 import graphql from "highlight.js/lib/languages/graphql";
+import python from "highlight.js/lib/languages/python";
+import bash from "highlight.js/lib/languages/bash";
+import json from "highlight.js/lib/languages/json";
+import yaml from "highlight.js/lib/languages/yaml";
 import { COPY_ICON } from "./icons";
+import { isVideoSrc } from "./utils";
 
 hljs.registerLanguage("typescript", typescript);
 hljs.registerLanguage("javascript", javascript);
@@ -15,6 +20,10 @@ hljs.registerLanguage("rust", rust);
 hljs.registerLanguage("xml", xml);
 hljs.registerLanguage("css", css);
 hljs.registerLanguage("graphql", graphql);
+hljs.registerLanguage("python", python);
+hljs.registerLanguage("bash", bash);
+hljs.registerLanguage("json", json);
+hljs.registerLanguage("yaml", yaml);
 
 hljs.registerLanguage("spark", function (hljs) {
   const KEYWORDS = {
@@ -77,7 +86,7 @@ export function addLineNumbers(code: string): string {
   return out.join("\n");
 }
 
-const FILE_PATH_RE = /^\s*(?:<span[^>]*class="[^"]*comment[^"]*"[^>]*>)?\/\/\s*(.+?)(?:<\/span>)?\s*$/;
+const FILE_PATH_RE = /^\s*(?:<span[^>]*class="[^"]*comment[^"]*"[^>]*>)?(?:\/\/|#)\s*(.+?)(?:<\/span>)?\s*$/;
 
 export function wrapCodeBlocks(html: string): string {
   return html.replace(
@@ -125,22 +134,37 @@ export function decodeEntities(text: string): string {
     .replace(/&#39;/g, "'");
 }
 
+function renderMedia(
+  media: { src: string; alt?: string },
+  figureClass: string,
+  imgClass: string,
+  videoClass: string,
+): string {
+  const caption = media.alt
+    ? `<figcaption class="text-xs text-center italic text-muted mt-1.5">${media.alt}</figcaption>`
+    : "";
+
+  if (isVideoSrc(media.src)) {
+    return `<figure class="${figureClass}"><video src="${media.src}" controls preload="metadata" playsinline class="${videoClass}">Your browser cannot play this video, <a href="${media.src}">download it instead</a>.</video>${caption}</figure>`;
+  }
+
+  return `<figure class="${figureClass}"><img src="${media.src}" alt="${media.alt ?? ""}" class="${imgClass}" />${caption}</figure>`;
+}
+
 export function renderMarkdown(
   content: string,
   images: { src: string; alt?: string }[],
   figureClass = "my-6",
   addHeadingIds = false,
   imgClass = "w-full rounded-lg border border-border object-cover",
+  videoClass = "w-full rounded-lg border border-border bg-black",
 ): string {
   let html = content;
 
   for (let i = 0; i < images.length; i++) {
     const re = new RegExp(`\\{image:${i + 1}\\}`, "g");
-    const img = images[i];
-    html = html.replace(
-      re,
-      `<figure class="${figureClass}"><img src="${img.src}" alt="${img.alt ?? ""}" class="${imgClass}" />${img.alt ? `<figcaption class="text-xs text-center italic text-muted mt-1.5">${img.alt}</figcaption>` : ""}</figure>`,
-    );
+    const media = renderMedia(images[i], figureClass, imgClass, videoClass);
+    html = html.replace(re, () => media);
   }
 
   const rendered = marked.parse(html) as string;

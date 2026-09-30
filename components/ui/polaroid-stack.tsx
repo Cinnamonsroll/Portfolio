@@ -1,6 +1,7 @@
 import { memo } from "react";
 import Image from "next/image";
 import type { ProjectImage } from "@/lib/types";
+import { isVideoSrc } from "@/lib/utils";
 
 interface PolaroidStackProps {
   images: ProjectImage[];
@@ -22,9 +23,9 @@ const fan = [
 ];
 
 export const PolaroidStack = memo(function PolaroidStack({ images }: PolaroidStackProps) {
-  if (images.length === 0) return null;
+  const cards = images.filter((card) => !isVideoSrc(card.src)).slice(0, 3);
 
-  const cards = images.slice(0, 3);
+  if (cards.length === 0) return null;
 
   return (
     <div className="relative flex h-8.5 w-15 shrink-0 items-center justify-center pointer-events-none">

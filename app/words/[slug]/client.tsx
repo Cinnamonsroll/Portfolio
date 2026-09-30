@@ -153,20 +153,28 @@ function TableOfContents({ headings }: { headings: TocItem[] }) {
   );
 }
 
-const seriesOrder = [
-  "making-a-programming-language",
-  "making-a-language-the-lexer",
-  "making-a-language-the-parser",
-  "making-a-language-the-evaluator",
-  "making-a-language-using-spark",
+const seriesChains = [
+  [
+    "making-a-programming-language",
+    "making-a-language-the-lexer",
+    "making-a-language-the-parser",
+    "making-a-language-the-evaluator",
+    "making-a-language-using-spark",
+  ],
+  [
+    "making-a-voice-login-the-idea",
+    "making-a-voice-login-the-backend",
+    "making-a-voice-login-the-backend-part-2",
+  ],
 ];
 
 function SeriesNav({ slug }: { slug: string }) {
-  const idx = seriesOrder.indexOf(slug);
-  if (idx === -1) return null;
+  const chain = seriesChains.find((series) => series.includes(slug));
+  if (!chain) return null;
 
-  const prevSlug = idx > 0 ? seriesOrder[idx - 1] : null;
-  const nextSlug = idx < seriesOrder.length - 1 ? seriesOrder[idx + 1] : null;
+  const idx = chain.indexOf(slug);
+  const prevSlug = idx > 0 ? chain[idx - 1] : null;
+  const nextSlug = idx < chain.length - 1 ? chain[idx + 1] : null;
   const prevBlog = prevSlug ? blogs.find((b) => b.slug === prevSlug) : null;
   const nextBlog = nextSlug ? blogs.find((b) => b.slug === nextSlug) : null;
 

@@ -1,0 +1,50 @@
+<svg width="1200" height="600" viewBox="0 0 1200 600" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1200" height="600" fill="#130f0c"/>
+  <g opacity="0.05">
+    <circle cx="200" cy="120" r="280" fill="#e8c44a"/>
+    <circle cx="980" cy="480" r="360" fill="#e8c44a"/>
+  </g>
+  <path d="M0 300 Q200 160 400 290 Q600 420 800 280 Q1000 140 1200 290 L1200 600 L0 600 Z" fill="#1a1613" opacity="0.55"/>
+  <path d="M0 360 Q300 240 600 350 Q900 460 1200 340 L1200 600 L0 600 Z" fill="#1a1613" opacity="0.35"/>
+
+  <!-- Sound rings from a mic -->
+  <g opacity="0.16">
+    <circle cx="600" cy="290" r="90" stroke="#e8c44a" strokeWidth="1.5" fill="none"/>
+    <circle cx="600" cy="290" r="130" stroke="#e8c44a" strokeWidth="1" fill="none" strokeDasharray="4 8"/>
+    <circle cx="600" cy="290" r="170" stroke="#e8c44a" strokeWidth="0.75" fill="none" strokeDasharray="2 10"/>
+    <circle cx="600" cy="290" r="210" stroke="#e8c44a" strokeWidth="0.5" fill="none" strokeDasharray="1 14"/>
+  </g>
+
+  <!-- Microphone -->
+  <g opacity="0.9">
+    <rect x="584" y="228" width="32" height="56" rx="10" stroke="#e8c44a" strokeWidth="2" fill="none"/>
+    <path d="M578 290 Q578 318 600 318 Q622 318 622 290" stroke="#e8c44a" strokeWidth="2" fill="none"/>
+    <path d="M600 318 L600 334" stroke="#e8c44a" strokeWidth="2" strokeLinecap="round"/>
+    <path d="M584 338 L616 338" stroke="#e8c44a" strokeWidth="2" strokeLinecap="round"/>
+    <rect x="596" y="236" width="8" height="40" rx="4" fill="#e8c44a"/>
+  </g>
+  <g opacity="0.5">
+    <path d="M492 330 L492 360" stroke="#e8c44a" strokeWidth="5" strokeLinecap="round"/>
+    <path d="M516 318 L516 372" stroke="#e8c44a" strokeWidth="5" strokeLinecap="round"/>
+    <path d="M540 306 L540 384" stroke="#e8c44a" strokeWidth="5" strokeLinecap="round"/>
+    <path d="M564 294 L564 396" stroke="#e8c44a" strokeWidth="5" strokeLinecap="round"/>
+    <path d="M636 294 L636 396" stroke="#e8c44a" strokeWidth="5" strokeLinecap="round"/>
+    <path d="M660 306 L660 384" stroke="#e8c44a" strokeWidth="5" strokeLinecap="round"/>
+    <path d="M684 318 L684 372" stroke="#e8c44a" strokeWidth="5" strokeLinecap="round"/>
+    <path d="M708 330 L708 360" stroke="#e8c44a" strokeWidth="5" strokeLinecap="round"/>
+  </g>
+
+  <!-- Phrase prompt card -->
+  <g opacity="0.12">
+    <rect x="430" y="150" width="340" height="58" rx="10" stroke="#e8c44a" strokeWidth="1" fill="none"/>
+    <line x1="452" y1="168" x2="748" y2="168" stroke="#e8c44a" strokeWidth="0.75"/>
+    <line x1="452" y1="182" x2="718" y2="182" stroke="#e8c44a" strokeWidth="0.75" strokeDasharray="2 6"/>
+  </g>
+
+  <g opacity="0.04">
+    <rect x="150" y="480" width="4" height="90" rx="2" fill="#e8c44a"/>
+    <rect x="1046" y="140" width="4" height="90" rx="2" fill="#e8c44a"/>
+  </g>
+  <rect x="0" y="0" width="1200" height="1" fill="#e8c44a" opacity="0.12"/>
+  <rect x="0" y="599" width="1200" height="1" fill="#e8c44a" opacity="0.2"/>
+</svg>
