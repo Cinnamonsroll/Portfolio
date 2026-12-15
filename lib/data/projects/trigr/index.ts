@@ -2,9 +2,9 @@ import { toDateString, type RawProject } from "@/lib/types";
 
 const project: RawProject = {
   title: "Trigr",
-  description: "A desktop text expander that turns your shortcuts into text",
-  synopsis: "Desktop text expander with Trill scripting",
-  tags: ["tauri", "desktop", "rust", "react"],
+  description: "A native Windows text expander. Type a trigger and it expands into text, captured arguments, or Trill scripted output, anywhere you type.",
+  synopsis: "Native Windows text expander written in Rust with GPUI and the Trill scripting language",
+  tags: ["gpui", "desktop", "rust", "nextjs"],
   hero: { src: "/projects/trigr/hero.svg", alt: "Trigr" },
   images: [
     { src: "/projects/trigr/website.png", alt: "Trigr website" },

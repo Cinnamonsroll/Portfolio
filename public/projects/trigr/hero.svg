@@ -1,64 +1,94 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" fill="none">
-  <rect width="1200" height="600" fill="#0f0f1a"/>
-
-  <!-- Grid pattern -->
   <defs>
-    <pattern id="g" width="48" height="48" patternUnits="userSpaceOnUse">
-      <line x1="48" y1="0" x2="48" y2="48" stroke="#1a1a2e" stroke-width="0.5"/>
-      <line x1="0" y1="48" x2="48" y2="48" stroke="#1a1a2e" stroke-width="0.5"/>
-    </pattern>
-    <radialGradient id="gl" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.06"/>
-      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="id" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1a1a2e"/>
-      <stop offset="100%" stop-color="#0f3460"/>
+    <linearGradient id="bolt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#7c3aed"/>
     </linearGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <line x1="48" y1="0" x2="48" y2="48" stroke="#232330" stroke-width="0.5" stroke-opacity="0.55"/>
+      <line x1="0" y1="48" x2="48" y2="48" stroke="#232330" stroke-width="0.5" stroke-opacity="0.55"/>
+    </pattern>
   </defs>
+  <rect width="1200" height="600" fill="#17171c"/>
+  <rect width="1200" height="600" fill="url(#grid)"/>
+  <rect x="1" y="1" width="1198" height="598" fill="none" stroke="#2a2a2a" stroke-width="2"/>
 
-  <rect width="1200" height="600" fill="url(#g)"/>
-  <rect width="1200" height="600" fill="url(#gl)"/>
-
-  <!-- Top accent line -->
-  <rect x="0" y="0" width="1200" height="1" fill="#8b5cf6" opacity="0.15"/>
-
-  <!-- Bottom accent line -->
-  <rect x="0" y="599" width="1200" height="1" fill="#8b5cf6" opacity="0.25"/>
-
-  <!-- Side decorative elements -->
-  <rect x="60" y="60" width="16" height="16" rx="4" stroke="#8b5cf6" stroke-width="1.5" opacity="0.3"/>
-  <rect x="1124" y="524" width="16" height="16" rx="4" stroke="#8b5cf6" stroke-width="1.5" opacity="0.3"/>
-
-  <!-- trigr logo icon -->
-  <g transform="translate(565, 150)">
-    <rect x="0" y="0" width="70" height="70" rx="16" fill="url(#id)"/>
-    <path d="M19,16 L14,16 L10,26 L10,36 L14,46 L19,46" stroke="#8b5cf6" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M51,16 L56,16 L60,26 L60,36 L56,46 L51,46" stroke="#8b5cf6" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M40,12 L30,34 L35,34 L34,53 L49,31 L40,31 Z" fill="#a78bfa" stroke="#c4b5fd" stroke-width="1.5" stroke-linejoin="round"/>
+  <!-- window mock, right side -->
+  <g transform="translate(560 110)">
+    <rect width="520" height="380" rx="14" fill="#1a1a1a" stroke="#2a2a2a" stroke-width="1.5"/>
+    <rect width="170" height="380" rx="14" fill="#17171c"/>
+    <rect x="170" width="2" height="380" fill="#2a2a2a"/>
+    <g transform="translate(24 26)" font-family="Segoe UI, sans-serif" font-size="16">
+      <rect width="26" height="26" rx="7" fill="url(#bolt)"/>
+      <text x="34" y="19" fill="#e6e6eb" font-weight="600">trigr</text>
+    </g>
+    <g font-family="Segoe UI, sans-serif" font-size="14" fill="#9a9aa5">
+      <rect x="20" y="86" width="130" height="34" rx="6" fill="#8b5cf6" fill-opacity="0.22"/>
+      <rect x="0" y="86" width="4" height="34" fill="#8b5cf6"/>
+      <text x="56" y="107" fill="#e6e6eb">Triggers</text>
+      <text x="56" y="147" fill="#9a9aa5" font-size="13">Global Variables</text>
+      <text x="56" y="187" fill="#9a9aa5">Packages</text>
+      <text x="56" y="227" fill="#9a9aa5">Settings</text>
+    </g>
+    <g font-family="Segoe UI, sans-serif" font-size="13">
+      <rect x="196" y="26" width="70" height="30" rx="8" fill="#8b5cf6"/>
+      <g fill="#ffffff">
+        <rect x="206" y="40" width="10" height="2.5" rx="1.2"/>
+        <rect x="210" y="36" width="2.5" height="10" rx="1.2"/>
+      </g>
+      <text x="222" y="46" fill="#ffffff">New Trigger</text>
+      <rect x="196" y="72" width="296" height="36" rx="10" fill="#181818" stroke="#2a2a2a"/>
+      <circle cx="218" cy="90" r="5" stroke="#6e6e78" stroke-width="1.5" fill="none"/>
+      <line x1="222" y1="94" x2="226" y2="98" stroke="#6e6e78" stroke-width="1.5"/>
+      <rect x="238" y="82" width="120" height="4" rx="2" fill="#4a4a55"/>
+      <g transform="translate(196 124)">
+        <rect width="296" height="52" rx="14" fill="#1a1a1a" stroke="#2a2a2a" stroke-width="1.5"/>
+        <rect x="14" y="12" width="64" height="20" rx="6" fill="#8b5cf6" fill-opacity="0.2"/>
+        <text x="22" y="26" fill="#a78bfa" font-family="Consolas, monospace" font-size="12">e.home</text>
+        <text x="14" y="42" fill="#9a9aa5" font-size="11">rubiksking124@gmail.com</text>
+        <g transform="translate(246 15)">
+          <rect width="38" height="22" rx="11" fill="#8b5cf6"/>
+          <circle cx="27" cy="11" r="8" fill="#ffffff"/>
+        </g>
+      </g>
+      <g transform="translate(196 186)">
+        <rect width="296" height="52" rx="14" fill="#1a1a1a" stroke="#2a2a2a" stroke-width="1.5"/>
+        <rect x="14" y="12" width="70" height="20" rx="6" fill="#8b5cf6" fill-opacity="0.2"/>
+        <text x="22" y="26" fill="#a78bfa" font-family="Consolas, monospace" font-size="12">e.school</text>
+        <text x="14" y="42" fill="#9a9aa5" font-size="11">djohnson139@mcc.edu</text>
+        <g transform="translate(246 15)">
+          <rect width="38" height="22" rx="11" fill="#1e1e1e"/>
+          <circle cx="11" cy="11" r="8" fill="#6e6e78"/>
+        </g>
+      </g>
+      <g transform="translate(196 248)">
+        <rect width="296" height="52" rx="14" fill="#1a1a1a" stroke="#2a2a2a" stroke-width="1.5"/>
+        <rect x="14" y="12" width="70" height="20" rx="6" fill="#8b5cf6" fill-opacity="0.2"/>
+        <text x="22" y="26" fill="#a78bfa" font-family="Consolas, monospace" font-size="12">i.number</text>
+        <text x="14" y="42" fill="#9a9aa5" font-size="11">8106622544</text>
+        <g transform="translate(246 15)">
+          <rect width="38" height="22" rx="11" fill="#8b5cf6"/>
+          <circle cx="27" cy="11" r="8" fill="#ffffff"/>
+        </g>
+      </g>
+    </g>
   </g>
 
-  <!-- trigr wordmark -->
-  <text x="600" y="310" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="56" font-weight="700" fill="#f0ebe3" letter-spacing="-0.02em">trigr</text>
-
-  <!-- Tagline -->
-  <text x="600" y="352" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="17" fill="#a89f93" letter-spacing="0.01em">Text expansion at your fingertips</text>
-
-  <!-- Decorative shortcut hints -->
-  <g opacity="0.12">
-    <rect x="88" y="500" width="90" height="28" rx="6" stroke="#f0ebe3" stroke-width="1" fill="none"/>
-    <text x="133" y="519" text-anchor="middle" font-family="monospace" font-size="11" fill="#f0ebe3">;;sig</text>
-    <line x1="200" y1="514" x2="218" y2="514" stroke="#f0ebe3" stroke-width="1.5"/>
-    <text x="240" y="519" font-family="system-ui, sans-serif" font-size="12" fill="#f0ebe3" opacity="0.5">Sign your emails</text>
+  <!-- headline, left side -->
+  <g font-family="Segoe UI, sans-serif">
+    <text x="64" y="150" fill="#e6e6eb" font-size="44" font-weight="600">trigr</text>
+    <text x="64" y="196" fill="#9a9aa5" font-size="17">Text expander for Windows. Type a trigger,</text>
+    <text x="64" y="222" fill="#9a9aa5" font-size="17">and it expands anywhere you type.</text>
+    <rect x="64" y="252" width="120" height="3" rx="1.5" fill="#8b5cf6"/>
+    <g font-size="14" fill="#9a9aa5">
+      <text x="64" y="296">Native Rust build with a GPU interface.</text>
+      <text x="64" y="322">Trill scripting, args capture, packages,</text>
+      <text x="64" y="348">and a signed auto-updater.</text>
+    </g>
+    <g transform="translate(64 400)">
+      <rect width="110" height="56" rx="14" fill="url(#bolt)"/>
+      <path d="M75 14 L57 42 L68 42 L65.5 56 L84 31 L73 31 Z" fill="#17171c" fill-opacity="0.35"/>
+    </g>
+    <text x="64" y="490" fill="#6e6e78" font-size="13">github.com/TrigrApp</text>
   </g>
-
-  <g opacity="0.08">
-    <rect x="850" y="400" width="90" height="28" rx="6" stroke="#f0ebe3" stroke-width="1" fill="none"/>
-    <text x="895" y="419" text-anchor="middle" font-family="monospace" font-size="11" fill="#f0ebe3">;;addr</text>
-    <line x1="962" y1="414" x2="980" y2="414" stroke="#f0ebe3" stroke-width="1.5"/>
-    <text x="1002" y="419" font-family="system-ui, sans-serif" font-size="12" fill="#f0ebe3" opacity="0.5">Paste your address</text>
-  </g>
-
-  <!-- Decorative dot -->
-  <circle cx="600" cy="380" r="2" fill="#8b5cf6" opacity="0.4"/>
 </svg>
