@@ -1,77 +1,41 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  PIGMENTS,
+  PIGMENT_COUNT,
+  PAPER_RGB,
+  PAPER_LIN,
+  LN_T,
+  INV_DECAY,
+  byteAt,
+  mixDisplay,
+  accumulate,
+  depositAmount,
+  spreadScale,
+  waterDeposit,
+  smudgeStrength,
+  SMUDGE_DRAG,
+  DRY_RATE,
+  tubeRgb,
+  shadeRgb,
+  rgbToHex,
+} from "@/lib/pigment-model";
 
-const W = 500;
-const H = 500;
-// the ground: a titanium white canvas
-const PAPER = "#f8f5ee";
+const W = 640;
+const H = 480;
+// seven pigment concentrations plus one byte of water per pixel
+const STRIDE = PIGMENT_COUNT + 1;
+const WATER = PIGMENT_COUNT;
 const UNDO_STEPS = 12;
-
-type Lin = [number, number, number];
-
-// Names and hexes of the paint bases. Colors mix on reflectances, so these
-// hexes read as tube paint, not screen colors.
-const PIGMENTS: Array<{ name: string; hex: string }> = [
-  { name: "Titanium White", hex: "#f8f5ee" },
-  { name: "Ivory Black", hex: "#2a2624" },
-  { name: "Cadmium Yellow", hex: "#fdd53e" },
-  { name: "Cadmium Red", hex: "#e34234" },
-  { name: "Ultramarine Blue", hex: "#2c4a9e" },
-  { name: "Viridian", hex: "#40826d" },
-  { name: "Burnt Sienna", hex: "#8a3324" },
-];
-
-/* --- sRGB <-> linear light, with LUTs so the pixel loop stays cheap --- */
-
-const SRGB_TO_LIN = new Float32Array(256);
-for (let i = 0; i < 256; i++) {
-  const c = i / 255;
-  SRGB_TO_LIN[i] =
-    c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-}
-
-const LUT_N = 4096;
-const LIN_TO_SRGB = new Uint8Array(LUT_N);
-for (let i = 0; i < LUT_N; i++) {
-  const v = i / (LUT_N - 1);
-  const s = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
-  LIN_TO_SRGB[i] = Math.round(Math.min(1, Math.max(0, s)) * 255);
-}
-
-const toByte = (lin: number): number => {
-  const i = Math.max(0, Math.min(LUT_N - 1, (lin * (LUT_N - 1)) | 0));
-  return LIN_TO_SRGB[i];
-};
-
-const hexToLin = (hex: string): Lin => [
-  SRGB_TO_LIN[parseInt(hex.slice(1, 3), 16)],
-  SRGB_TO_LIN[parseInt(hex.slice(3, 5), 16)],
-  SRGB_TO_LIN[parseInt(hex.slice(5, 7), 16)],
-];
-
-const PIGMENT_LIN: Array<{ name: string; hex: string; lin: Lin }> =
-  PIGMENTS.map((p) => ({ ...p, lin: hexToLin(p.hex) }));
-
-const PAPER_LIN = hexToLin(PAPER);
-
-// THE MIXING MODEL. Pigments blend by the pigment-weighted geometric mean of
-// their reflectances in linear space: R' = R0^(1-w) * Rp^w per channel, then
-// re-encoded to sRGB. That is the subtractive (multiplicative) blend, so
-// cadmium yellow over ultramarine trends green, cadmium red over white goes
-// pink, and ivory black always darkens. No RGB lerp anywhere.
-const geoMix = (a: number, b: number, w: number): number =>
-  w >= 1 ? b : Math.exp((1 - w) * Math.log(a) + w * Math.log(b));
 
 type Stroke = {
   pointerId: number;
   x: number;
   y: number;
   lastT: number;
-  pressure: number; // slower = higher
+  pressure: number; // slower pointer = higher, as before
   residual: number; // distance carried over to the next stamp
-  stamps: number;
-  baseLin: Lin | null; // pixel under the brush when the stroke started
   swT: number; // swatch throttle clock
   snapTaken: boolean; // undo snapshot pushed before the first dab
 };
@@ -79,18 +43,22 @@ type Stroke = {
 export function PaintApp() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
+  const layerRef = useRef<Uint8Array | null>(null);
+  const imgRef = useRef<ImageData | null>(null);
+  const dirtyRef = useRef({ x0: 0, y0: 0, x1: 0, y1: 0, any: false });
   const ringRef = useRef<HTMLDivElement | null>(null);
   const strokeRef = useRef<Stroke | null>(null);
   const hoverRef = useRef<{ x: number; y: number } | null>(null);
   const hoverTRef = useRef(0);
-  const undoStack = useRef<string[]>([]);
+  const undoStack = useRef<Uint8Array[]>([]);
 
   const [pigment, setPigment] = useState(2); // start on cadmium yellow
   const [size, setSize] = useState(20);
   const [load, setLoad] = useState(80);
   const [water, setWater] = useState(15);
   const [mode, setMode] = useState<"paint" | "smudge">("paint");
-  const [swatch, setSwatch] = useState("#e9d9a0");
+  const [swatch, setSwatch] = useState(`rgb(${PAPER_RGB.join(", ")})`);
+  const [hoverPig, setHoverPig] = useState<number | null>(null);
   const [undoCount, setUndoCount] = useState(0);
 
   // mirrors of state that the pointer path reads mid stroke
@@ -102,183 +70,316 @@ export function PaintApp() {
 
   /* --- brush feel --- */
 
-  const stampRadius = (pressure: number): number => {
-    const waterW = waterRef.current / 100;
-    return (sizeRef.current / 2) * (0.6 + 0.4 * pressure) * (1 + 0.22 * waterW);
+  const stampRadius = (pressure: number): number =>
+    (sizeRef.current / 2) * spreadScale(waterRef.current) * (0.6 + 0.4 * pressure);
+
+  const dabInner = (): number =>
+    // water softens the edge: a wash spreads wide, a dry stroke stays crisp
+    Math.max(0.15, 0.55 - 0.3 * (waterRef.current / 100));
+
+  // round soft brush profile: flat inside, smoothstep falloff outside
+  const profile = (t: number, inner: number): number => {
+    let a = t <= inner ? 1 : 1 - (t - inner) / (1 - inner);
+    if (a < 0) a = 0;
+    return a * a * (3 - 2 * a);
   };
 
-  const strokeAlpha = (pressure: number): number => 0.35 + 0.65 * pressure;
+  /* --- display: concentration layer to screen color --- */
 
-  const effLoad = (): number => {
-    const waterW = waterRef.current / 100;
-    return (loadRef.current / 100) * (1 - 0.65 * waterW);
-  };
-
-  /* --- sampling: average of a small patch, in linear light --- */
-
-  function sampleLinear(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    rad: number,
-  ): Lin {
-    const cx = Math.round(Math.min(W - 1, Math.max(0, x)));
-    const cy = Math.round(Math.min(H - 1, Math.max(0, y)));
-    const sx = Math.max(0, cx - rad);
-    const sy = Math.max(0, cy - rad);
-    const sw = Math.min(W - sx, rad * 2 + 1);
-    const sh = Math.min(H - sy, rad * 2 + 1);
-    const img = ctx.getImageData(sx, sy, sw, sh);
-    const d = img.data;
-    let r = 0;
-    let g = 0;
-    let b = 0;
-    const n = sw * sh;
-    for (let i = 0; i < n * 4; i += 4) {
-      r += SRGB_TO_LIN[d[i]];
-      g += SRGB_TO_LIN[d[i + 1]];
-      b += SRGB_TO_LIN[d[i + 2]];
+  function growDirty(x: number, y: number) {
+    const d = dirtyRef.current;
+    if (d.any) {
+      if (x < d.x0) d.x0 = x;
+      if (y < d.y0) d.y0 = y;
+      if (x > d.x1) d.x1 = x;
+      if (y > d.y1) d.y1 = y;
+    } else {
+      d.x0 = x;
+      d.y0 = y;
+      d.x1 = x;
+      d.y1 = y;
+      d.any = true;
     }
-    return [r / n, g / n, b / n];
   }
 
-  /* --- one brush dab: this is the mixing step, per pixel --- */
+  // Composite one rect of the layer over the paper and copy it to screen.
+  // For each pixel: T is the pigment weighted geometric mean of the film's
+  // channel transmittances, raised to the film opacity that comes from the
+  // total load, times the paper color, encoded back to sRGB.
+  function renderRect(x0: number, y0: number, x1: number, y1: number) {
+    const L = layerRef.current;
+    const img = imgRef.current;
+    const ctx = ctxRef.current;
+    if (!L || !img || !ctx) return;
+    const d = img.data;
+    const ln = LN_T;
+    const paperR = PAPER_RGB[0];
+    const paperG = PAPER_RGB[1];
+    const paperB = PAPER_RGB[2];
+    for (let py = y0; py <= y1; py++) {
+      let base = (py * W + x0) * STRIDE;
+      let di = (py * W + x0) * 4;
+      for (let px = x0; px <= x1; px++, base += STRIDE, di += 4) {
+        const c0 = L[base];
+        const c1 = L[base + 1];
+        const c2 = L[base + 2];
+        const c3 = L[base + 3];
+        const c4 = L[base + 4];
+        const c5 = L[base + 5];
+        const c6 = L[base + 6];
+        const total = c0 + c1 + c2 + c3 + c4 + c5 + c6;
+        if (total === 0) {
+          d[di] = paperR;
+          d[di + 1] = paperG;
+          d[di + 2] = paperB;
+          d[di + 3] = 255;
+          continue;
+        }
+        const k = (1 - Math.exp(-total * INV_DECAY)) / total;
+        d[di] = byteAt(
+          PAPER_LIN[0] *
+            Math.exp(
+              k *
+                (c0 * ln[0] +
+                  c1 * ln[3] +
+                  c2 * ln[6] +
+                  c3 * ln[9] +
+                  c4 * ln[12] +
+                  c5 * ln[15] +
+                  c6 * ln[18]),
+            ),
+        );
+        d[di + 1] = byteAt(
+          PAPER_LIN[1] *
+            Math.exp(
+              k *
+                (c0 * ln[1] +
+                  c1 * ln[4] +
+                  c2 * ln[7] +
+                  c3 * ln[10] +
+                  c4 * ln[13] +
+                  c5 * ln[16] +
+                  c6 * ln[19]),
+            ),
+        );
+        d[di + 2] = byteAt(
+          PAPER_LIN[2] *
+            Math.exp(
+              k *
+                (c0 * ln[2] +
+                  c1 * ln[5] +
+                  c2 * ln[8] +
+                  c3 * ln[11] +
+                  c4 * ln[14] +
+                  c5 * ln[17] +
+                  c6 * ln[20]),
+            ),
+        );
+        d[di + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+  }
+
+  function renderAll() {
+    renderRect(0, 0, W - 1, H - 1);
+  }
+
+  function renderDirty() {
+    const d = dirtyRef.current;
+    if (!d.any) return;
+    d.any = false;
+    renderRect(d.x0, d.y0, d.x1, d.y1);
+  }
+
+  /* --- painting: deposit the picked pigment plus its water into the layer --- */
 
   function dab(
     cx: number,
     cy: number,
     radius: number,
-    alpha: number,
-    dirX: number,
-    dirY: number,
+    dep: number,
+    waterAmt: number,
+    inner: number,
   ) {
-    const ctx = ctxRef.current;
-    if (!ctx || radius <= 0.5) return;
-
-    const waterW = waterRef.current / 100;
-    const smudgeMode = modeRef.current === "smudge";
-    // water makes the edge softer and the stroke wider (it spreads)
-    const inner = Math.min(0.85, 0.55 + 0.3 * waterW);
-    const band = 1 - inner;
-
-    // wet paint: sample what the brush just passed over and drag it along
-    let sample: Lin | null = null;
-    if (smudgeMode || waterW > 0.04) {
-      const back = radius * (smudgeMode ? 1.15 : 0.9);
-      sample = sampleLinear(ctx, cx - dirX * back, cy - dirY * back, 4);
-    }
-
-    // effective stroke color: the pigment, pre-mixed with the wet sample
-    const pig = PIGMENT_LIN[pigRef.current].lin;
-    let sR = pig[0];
-    let sG = pig[1];
-    let sB = pig[2];
-    if (!smudgeMode && sample && waterW > 0.04) {
-      const bleed = waterW * 0.4;
-      sR = geoMix(pig[0], sample[0], bleed);
-      sG = geoMix(pig[1], sample[1], bleed);
-      sB = geoMix(pig[2], sample[2], bleed);
-    }
-
-    const loadW = effLoad();
-    const R = Math.ceil(radius);
-    const x0 = Math.max(0, Math.floor(cx - R));
-    const y0 = Math.max(0, Math.floor(cy - R));
-    const x1 = Math.min(W - 1, Math.ceil(cx + R));
-    const y1 = Math.min(H - 1, Math.ceil(cy + R));
-    const w = x1 - x0 + 1;
-    const h = y1 - y0 + 1;
-    if (w <= 0 || h <= 0) return;
-
-    const img = ctx.getImageData(x0, y0, w, h);
-    const d = img.data;
-    const invR = 1 / radius;
+    const L = layerRef.current;
+    if (!L || radius < 0.6) return;
     const radSq = radius * radius;
-
+    const x0 = Math.max(0, Math.floor(cx - radius));
+    const y0 = Math.max(0, Math.floor(cy - radius));
+    const x1 = Math.min(W - 1, Math.ceil(cx + radius));
+    const y1 = Math.min(H - 1, Math.ceil(cy + radius));
+    const sel = pigRef.current;
+    const paintWater = waterAmt > 0;
     for (let py = y0; py <= y1; py++) {
       const dy = py + 0.5 - cy;
       const dySq = dy * dy;
-      for (let px = x0; px <= x1; px++) {
+      let base = (py * W + x0) * STRIDE + sel;
+      for (let px = x0; px <= x1; px++, base += STRIDE) {
         const dx = px + 0.5 - cx;
-        const dist2 = dx * dx + dySq;
-        if (dist2 > radSq) continue;
-        const t = Math.sqrt(dist2) * invR;
-        // round soft brush: flat inside, smooth falloff outside
-        let a = alpha;
-        if (t > inner) a *= 1 - (t - inner) / band;
-        a = a * a * (3 - 2 * a);
-        if (a < 0.004) continue;
-
-        const i = ((py - y0) * w + (px - x0)) * 4;
-        const r0 = SRGB_TO_LIN[d[i]];
-        const g0 = SRGB_TO_LIN[d[i + 1]];
-        const b0 = SRGB_TO_LIN[d[i + 2]];
-
-        if (smudgeMode) {
-          if (!sample) continue;
-          // no fresh pigment, just drag a little of the wet paint around
-          const k = Math.min(1, waterW * 0.6 * a);
-          d[i] = toByte(geoMix(r0, sample[0], k));
-          d[i + 1] = toByte(geoMix(g0, sample[1], k));
-          d[i + 2] = toByte(geoMix(b0, sample[2], k));
-        } else {
-          // both sides become linear reflectance, the stroke carries weight
-          // a * load, and the pigment-weighted geometric mean lands there
-          const wg = Math.min(1, a * loadW);
-          d[i] = toByte(geoMix(r0, sR, wg));
-          d[i + 1] = toByte(geoMix(g0, sG, wg));
-          d[i + 2] = toByte(geoMix(b0, sB, wg));
+        const distSq = dx * dx + dySq;
+        if (distSq > radSq) continue;
+        const a = profile(Math.sqrt(distSq) / radius, inner);
+        if (a < 0.008) continue;
+        // repeated dabs approach full saturation without stepping past it
+        L[base] = accumulate(L[base], a * dep);
+        if (paintWater) {
+          // water rides along: it is what the smudge finger reads as wetness
+          const wi = base + (WATER - sel);
+          L[wi] = accumulate(L[wi], a * waterAmt);
         }
+        growDirty(px, py);
       }
     }
-
-    ctx.putImageData(img, x0, y0);
   }
 
-  /* --- undo: PNG dataURL snapshots, capped so memory stays small --- */
+  /* --- smudge: move the concentration field itself along the drag --- */
+
+  function smudgeDab(
+    cx: number,
+    cy: number,
+    radius: number,
+    ux: number,
+    uy: number,
+    press: number,
+  ) {
+    const L = layerRef.current;
+    if (!L || radius < 0.9) return;
+    const drag = radius * SMUDGE_DRAG * (0.6 + 0.4 * press);
+    const pad = Math.ceil(drag) + 1;
+    // stamp box clamped to the canvas
+    const x0 = Math.max(0, Math.floor(cx - radius));
+    const y0 = Math.max(0, Math.floor(cy - radius));
+    const x1 = Math.min(W - 1, Math.ceil(cx + radius));
+    const y1 = Math.min(H - 1, Math.ceil(cy + radius));
+    // the strip the finger gathers from, frozen so one pass cannot feed back
+    const rx0 = Math.max(0, x0 - pad);
+    const rx1 = Math.min(W - 1, x1 + pad);
+    const ry0 = Math.max(0, y0 - pad);
+    const ry1 = Math.min(H - 1, y1 + pad);
+    const span = rx1 - rx0 + 1;
+    const rows = ry1 - ry0 + 1;
+    const temp = new Uint8Array(rows * span * STRIDE);
+    for (let ry = ry0; ry <= ry1; ry++) {
+      const start = (ry * W + rx0) * STRIDE;
+      temp.set(L.subarray(start, start + span * STRIDE), (ry - ry0) * span * STRIDE);
+    }
+    const strength = 0.55 + 0.45 * press;
+
+    for (let py = y0; py <= y1; py++) {
+      const dy = py + 0.5 - cy;
+      for (let px = x0; px <= x1; px++) {
+        const dx = px + 0.5 - cx;
+        const t = Math.sqrt(dx * dx + dy * dy) / radius;
+        if (t > 1) continue;
+        const a = profile(t, 0.42) * strength;
+        // pull from behind the pointer: paint shifts along the drag
+        const sx = px - ux * drag + 0.5 - rx0;
+        const sy = py - uy * drag + 0.5 - ry0;
+        let ix0 = Math.floor(sx);
+        if (ix0 < 0) ix0 = 0;
+        else if (ix0 > span - 1) ix0 = span - 1;
+        const ixb = Math.min(span - 1, ix0 + 1);
+        const wxb = Math.min(1, Math.max(0, sx - ix0));
+        let iy0 = Math.floor(sy);
+        if (iy0 < 0) iy0 = 0;
+        else if (iy0 > rows - 1) iy0 = rows - 1;
+        const iyb = Math.min(rows - 1, iy0 + 1);
+        const wyb = Math.min(1, Math.max(0, sy - iy0));
+        const rowA = iy0 * span * STRIDE;
+        const rowB = iyb * span * STRIDE;
+        const colA = ix0 * STRIDE;
+        const colB = ixb * STRIDE;
+        // bilinear corners of the sample point
+        const w00 = (1 - wxb) * (1 - wyb);
+        const w10 = wxb * (1 - wyb);
+        const w01 = (1 - wxb) * wyb;
+        const w11 = wxb * wyb;
+        // wetness of what is under the finger sets the grip before we move
+        const wet =
+          (temp[rowA + colA + WATER] * w00 +
+            temp[rowA + colB + WATER] * w10 +
+            temp[rowB + colA + WATER] * w01 +
+            temp[rowB + colB + WATER] * w11) /
+          255;
+        const k = Math.min(0.85, a * smudgeStrength(wet));
+        // dry paint barely moves, wet paint drags
+        const base = (py * W + px) * STRIDE;
+        for (let p = 0; p < PIGMENT_COUNT; p++) {
+          const src =
+            temp[rowA + colA + p] * w00 +
+            temp[rowA + colB + p] * w10 +
+            temp[rowB + colA + p] * w01 +
+            temp[rowB + colB + p] * w11;
+          const dst = L[base + p];
+          L[base + p] = dst + k * (src - dst);
+        }
+        // water travels with the paint
+        const dstW = L[base + WATER];
+        L[base + WATER] = dstW + k * (wet * 255 - dstW);
+        growDirty(px, py);
+      }
+    }
+  }
+
+  /* --- strokes, undo, save --- */
 
   function snapshot() {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    const L = layerRef.current;
+    if (!L) return;
     const stack = undoStack.current;
     if (stack.length >= UNDO_STEPS) stack.shift();
-    stack.push(canvas.toDataURL("image/png"));
+    stack.push(L.slice());
     setUndoCount(stack.length);
+  }
+
+  function stampOnce(x: number, y: number, ux: number, uy: number, pressure: number) {
+    const s = strokeRef.current;
+    if (!s) return;
+    // snapshot for undo right before the stroke touches the layer
+    if (!s.snapTaken) {
+      s.snapTaken = true;
+      snapshot();
+    }
+    const radius = stampRadius(pressure);
+    if (modeRef.current === "paint") {
+      dab(
+        x,
+        y,
+        radius,
+        depositAmount(loadRef.current, waterRef.current, pressure),
+        waterDeposit(waterRef.current, pressure),
+        dabInner(),
+      );
+    } else {
+      smudgeDab(x, y, radius * 1.1, ux, uy, pressure);
+    }
   }
 
   function undo() {
     const last = undoStack.current.pop();
     setUndoCount(undoStack.current.length);
     if (!last) return;
-    const ctx = ctxRef.current;
-    if (!ctx) return;
-    const img = new Image();
-    img.onload = () => {
-      ctx.globalCompositeOperation = "source-over";
-      ctx.globalAlpha = 1;
-      ctx.drawImage(img, 0, 0);
-    };
-    img.src = last;
-  }
-
-  function fillPaper() {
-    const ctx = ctxRef.current;
-    if (!ctx) return;
-    ctx.save();
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = PAPER;
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
+    const L = layerRef.current;
+    if (!L) return;
+    L.set(last);
+    renderAll();
+    const h = hoverRef.current;
+    refreshSwatch(h ? h.x : null, h ? h.y : H / 2);
   }
 
   function clearCanvas() {
+    const L = layerRef.current;
+    if (!L) return;
     snapshot();
-    fillPaper();
+    L.fill(0);
     strokeRef.current = null;
-    refreshSwatch(null);
+    renderAll();
+    refreshSwatch(null, H / 2);
   }
 
+  // the canvas already holds the composited render, so the png is the
+  // painting exactly as it shows on the page
   function savePng() {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -288,51 +389,38 @@ export function PaintApp() {
     a.click();
   }
 
-  /* --- the "what lands on the canvas" swatch --- */
+  /* --- the live mix preview: the same model, on the layer under the brush --- */
 
-  function refreshSwatch(x: number | null, y = 0) {
-    const ctx = ctxRef.current;
-    if (!ctx) return;
-    const base: Lin = x === null ? PAPER_LIN : sampleLinear(ctx, x, y, 2);
-    const pig = PIGMENT_LIN[pigRef.current].lin;
-    let r: number;
-    let g: number;
-    let b: number;
-    if (modeRef.current === "smudge") {
-      // nothing new lands in smudge mode, the brush just moves paint
-      r = base[0];
-      g = base[1];
-      b = base[2];
-    } else {
-      const w = Math.min(1, Math.max(0, effLoad() * 0.9));
-      r = geoMix(base[0], pig[0], w);
-      g = geoMix(base[1], pig[1], w);
-      b = geoMix(base[2], pig[2], w);
+  function refreshSwatch(x: number | null, y = H / 2) {
+    const L = layerRef.current;
+    if (!L) return;
+    const conc = new Float64Array(STRIDE);
+    if (x !== null) {
+      // average a small patch so the preview matches what the stroke touches
+      let n = 0;
+      const fy = Math.floor(y);
+      const fx = Math.floor(x);
+      for (let py = Math.max(0, fy - 2); py <= Math.min(H - 1, fy + 2); py++) {
+        for (let px = Math.max(0, fx - 2); px <= Math.min(W - 1, fx + 2); px++) {
+          const base = (py * W + px) * STRIDE;
+          for (let p = 0; p < STRIDE; p++) conc[p] += L[base + p];
+          n++;
+        }
+      }
+      if (n > 0) for (let p = 0; p < STRIDE; p++) conc[p] /= n;
     }
-    setSwatch(`rgb(${toByte(r)}, ${toByte(g)}, ${toByte(b)})`);
-  }
-
-  // during a stroke the swatch accumulates: after n stamps of weight w the
-  // effective mix is 1 - (1-w)^n toward the pigment, computed in closed form
-  function strokeSwatch() {
-    const s = strokeRef.current;
-    if (!s || !s.baseLin) return;
-    if (modeRef.current === "smudge") {
-      setSwatch(
-        `rgb(${toByte(s.baseLin[0])}, ${toByte(s.baseLin[1])}, ${toByte(
-          s.baseLin[2],
-        )})`,
+    if (modeRef.current === "paint") {
+      // one more dab, roughly: this is what lands when you press
+      const speedQ = 0.7;
+      const pi = pigRef.current;
+      conc[pi] = accumulate(
+        conc[pi],
+        depositAmount(loadRef.current, waterRef.current, speedQ) * 0.8,
       );
-      return;
+      conc[WATER] = accumulate(conc[WATER], waterDeposit(waterRef.current, speedQ) * 0.5);
     }
-    const wEach = effLoad() * strokeAlpha(s.pressure);
-    const wTotal = 1 - Math.pow(1 - Math.min(0.98, wEach), Math.max(1, s.stamps));
-    const pig = PIGMENT_LIN[pigRef.current].lin;
-    setSwatch(
-      `rgb(${toByte(geoMix(s.baseLin[0], pig[0], wTotal))}, ${toByte(
-        geoMix(s.baseLin[1], pig[1], wTotal),
-      )}, ${toByte(geoMix(s.baseLin[2], pig[2], wTotal))})`,
-    );
+    const { rgb } = mixDisplay(conc);
+    setSwatch(`rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`);
   }
 
   /* --- pointer plumbing --- */
@@ -347,15 +435,13 @@ export function PaintApp() {
     };
   };
 
-  function ringUpdate(x: number, y: number) {
+  function ringUpdate(x: number, y: number, pressure: number) {
     const ring = ringRef.current;
     const c = canvasRef.current;
     if (!ring || !c) return;
     const r = c.getBoundingClientRect();
     if (r.width === 0) return;
-    const s = strokeRef.current;
-    const p = s ? s.pressure : 0.85;
-    const rad = stampRadius(p) * (r.width / W);
+    const rad = stampRadius(pressure) * (r.width / W);
     const dispX = (x / W) * r.width;
     const dispY = (y / H) * r.height;
     ring.style.display = "block";
@@ -364,28 +450,10 @@ export function PaintApp() {
     ring.style.transform = `translate3d(${dispX - rad}px, ${dispY - rad}px, 0)`;
   }
 
-  function stampOnce(
-    x: number,
-    y: number,
-    ux: number,
-    uy: number,
-    radius: number,
-    alpha: number,
-  ) {
-    const s = strokeRef.current;
-    // snapshot for undo right before the stroke touches pixels
-    if (s && !s.snapTaken) {
-      s.snapTaken = true;
-      snapshot();
-    }
-    dab(x, y, radius, alpha, ux, uy);
-  }
-
   function onCanvasDown(e: React.PointerEvent<HTMLCanvasElement>) {
     const pos = canvasPos(e);
     const canvas = canvasRef.current;
-    const ctx = ctxRef.current;
-    if (!pos || !canvas || !ctx || strokeRef.current) return;
+    if (!pos || !canvas || strokeRef.current) return;
     e.preventDefault();
     try {
       canvas.setPointerCapture(e.pointerId);
@@ -399,15 +467,13 @@ export function PaintApp() {
       lastT: e.timeStamp,
       pressure: 0.85,
       residual: 0,
-      stamps: 0,
-      baseLin: sampleLinear(ctx, pos.x, pos.y, 2),
       swT: 0,
       snapTaken: false,
     };
-    stampOnce(pos.x, pos.y, 0, 0, stampRadius(0.85), strokeAlpha(0.85));
-    strokeRef.current.stamps = 1;
-    strokeSwatch();
-    ringUpdate(pos.x, pos.y);
+    stampOnce(pos.x, pos.y, 0, 0, 0.85);
+    renderDirty();
+    refreshSwatch(pos.x, pos.y);
+    ringUpdate(pos.x, pos.y, 0.85);
   }
 
   function onCanvasMove(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -418,7 +484,7 @@ export function PaintApp() {
     if (!s || e.pointerId !== s.pointerId) {
       // hovering: follow with the brush ring, refresh the mix now and then
       hoverRef.current = pos;
-      ringUpdate(pos.x, pos.y);
+      ringUpdate(pos.x, pos.y, 0.85);
       // event timestamps stand in for a clock here, they are safe to read
       if (e.timeStamp - hoverTRef.current > 60) {
         hoverTRef.current = e.timeStamp;
@@ -440,30 +506,56 @@ export function PaintApp() {
       const ux = dx / dist;
       const uy = dy / dist;
       const radius = stampRadius(s.pressure);
-      const alpha = strokeAlpha(s.pressure);
       // stamp along the segment, spacing adapts so fast swipes stay smooth
       // and the work per event stays bounded
       const spacing = Math.max(1.5, radius * 0.28, dist / 64);
       let d0 = spacing - s.residual;
       let count = 0;
       while (d0 <= dist && count < 64) {
-        stampOnce(s.x + ux * d0, s.y + uy * d0, ux, uy, radius, alpha);
+        stampOnce(s.x + ux * d0, s.y + uy * d0, ux, uy, s.pressure);
         d0 += spacing;
         count++;
       }
       s.residual = (s.residual + dist) % spacing;
-      s.stamps += count;
     }
 
     s.x = pos.x;
     s.y = pos.y;
     s.lastT = e.timeStamp;
-    ringUpdate(pos.x, pos.y);
+    renderDirty();
+    ringUpdate(pos.x, pos.y, s.pressure);
 
     if (e.timeStamp - s.swT > 60) {
       s.swT = e.timeStamp;
-      strokeSwatch();
+      refreshSwatch(pos.x, pos.y);
     }
+  }
+
+  // wet strokes dry out between them: the smudge finger keeps working for a
+  // few strokes after painting, then the surface settles
+  function dryLayer() {
+    const L = layerRef.current;
+    if (!L) return;
+    let x0 = W;
+    let y0 = H;
+    let x1 = -1;
+    let y1 = -1;
+    for (let i = WATER; i < L.length; i += STRIDE) {
+      const w = L[i];
+      if (w === 0) continue;
+      const nw = (w * DRY_RATE) | 0;
+      if (nw === w) continue;
+      L[i] = nw;
+      const pi = (i - WATER) / STRIDE;
+      const px = pi % W;
+      const py = (pi / W) | 0;
+      if (px < x0) x0 = px;
+      if (py < y0) y0 = py;
+      if (px > x1) x1 = px;
+      if (py > y1) y1 = py;
+    }
+    if (x1 < 0) return;
+    renderRect(x0, y0, x1, y1);
   }
 
   function endStroke(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -478,7 +570,9 @@ export function PaintApp() {
         // capture was already gone
       }
     }
-    strokeSwatch();
+    renderDirty();
+    dryLayer();
+    refreshSwatch(s.x, s.y);
   }
 
   function onCanvasLeave() {
@@ -488,13 +582,13 @@ export function PaintApp() {
     if (ring) ring.style.display = "none";
   }
 
-  /* --- control handlers (state + mirror + swatch refresh) --- */
+  /* --- control handlers --- */
 
   function pickPigment(i: number) {
     pigRef.current = i;
     setPigment(i);
     const h = hoverRef.current;
-    refreshSwatch(h ? h.x : null, h ? h.y : 0);
+    refreshSwatch(h ? h.x : null, h ? h.y : H / 2);
   }
 
   function pickSize(v: number) {
@@ -506,69 +600,95 @@ export function PaintApp() {
     loadRef.current = v;
     setLoad(v);
     const h = hoverRef.current;
-    refreshSwatch(h ? h.x : null, h ? h.y : 0);
+    refreshSwatch(h ? h.x : null, h ? h.y : H / 2);
   }
 
   function pickWater(v: number) {
     waterRef.current = v;
     setWater(v);
     const h = hoverRef.current;
-    refreshSwatch(h ? h.x : null, h ? h.y : 0);
+    refreshSwatch(h ? h.x : null, h ? h.y : H / 2);
   }
 
   function pickMode(m: "paint" | "smudge") {
     modeRef.current = m;
     setMode(m);
     const h = hoverRef.current;
-    refreshSwatch(h ? h.x : null, h ? h.y : 0);
+    refreshSwatch(h ? h.x : null, h ? h.y : H / 2);
   }
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctxRef.current = ctx;
-    fillPaper();
-    refreshSwatch(null);
+    layerRef.current = new Uint8Array(W * H * STRIDE); // zero is bare paper
+    imgRef.current = ctx.createImageData(W, H);
+    renderAll();
+    refreshSwatch(null, H / 2);
     // canvas setup only happens once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /* --- palette plumbing --- */
+
+  const blobs = PIGMENTS.map((_, i) => {
+    const tube = tubeRgb(i);
+    return {
+      base: rgbToHex(tube),
+      hi: rgbToHex(shadeRgb(tube, 0.45)),
+      lo: rgbToHex(shadeRgb(tube, -0.34)),
+    };
+  });
+
   const sliderCls = "w-20 accent-accent cursor-pointer";
-  const labelCls =
-    "flex items-center gap-2 text-[11px] text-muted select-none";
+  const labelCls = "flex items-center gap-2 text-[11px] text-muted select-none";
   const btnCls =
-    "px-2.5 py-1.5 rounded-md text-[11px] text-secondary bg-black/5 hover:bg-accent/10 transition-colors duration-200";
+    "px-2.5 py-1.5 rounded-md text-[11px] text-secondary bg-white/5 hover:bg-accent/10 hover:text-primary transition-colors duration-200";
 
   return (
-    <div className="flex flex-col gap-6 touch-none select-none">
-      {/* pigment palette: paint bases, not screen swatches */}
-      <div className="flex flex-wrap items-center gap-3 p-3 bg-black/10 rounded-lg justify-center">
-        {PIGMENT_LIN.map((p, i) => (
-          <button
-            key={p.name}
-            type="button"
-            onClick={() => pickPigment(i)}
-            title={p.name}
-            aria-label={p.name}
-            aria-pressed={pigment === i}
-            className={`size-9 rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 ${
-              pigment === i
-                ? "ring-2 ring-accent ring-offset-2 ring-offset-bg-primary"
-                : ""
-            }`}
-            style={{
-              background: p.hex,
-              boxShadow:
-                "inset 0 -3px 5px rgba(0,0,0,0.28), inset 0 2px 3px rgba(255,255,255,0.4)",
-            }}
-          />
-        ))}
+    <div className="flex flex-col gap-5 touch-none select-none">
+      {/* the tray: tube colors as paint blobs, sitting in a wooden strip */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-y-3 rounded-xl border border-[#2a2a2a] px-4 py-3"
+        style={{
+          background: "linear-gradient(180deg, #2c241b 0%, #1d1915 60%, #171412 100%)",
+          boxShadow:
+            "inset 0 1px 0 rgba(255,232,190,0.06), 0 4px 16px -8px rgba(0,0,0,0.6)",
+        }}
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
+          {PIGMENTS.map((p, i) => (
+            <button
+              key={p.name}
+              type="button"
+              onClick={() => pickPigment(i)}
+              onMouseEnter={() => setHoverPig(i)}
+              onMouseLeave={() => setHoverPig(null)}
+              title={p.name}
+              aria-label={p.name}
+              aria-pressed={pigment === i}
+              className={`size-9 rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 ${
+                pigment === i
+                  ? "scale-[1.15] -translate-y-0.5 ring-2 ring-accent ring-offset-2 ring-offset-[#1d1915]"
+                  : ""
+              }`}
+              style={{
+                background: `radial-gradient(circle at 32% 28%, ${blobs[i].hi} 0%, ${blobs[i].base} 46%, ${blobs[i].lo} 100%)`,
+                boxShadow:
+                  "inset 0 2px 3px rgba(255,255,255,0.28), inset 0 -3px 5px rgba(0,0,0,0.35), 0 1px 2px rgba(0,0,0,0.45)",
+              }}
+            />
+          ))}
+        </div>
+        <span className="text-[11px] tracking-wide text-secondary" aria-live="polite">
+          {PIGMENTS[hoverPig ?? pigment].name}
+        </span>
       </div>
 
-      {/* utility row */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 p-3 bg-black/10 rounded-lg">
+      {/* controls */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border border-[#2a2a2a] bg-[#1a1a1a] p-3">
         <label className={labelCls}>
           size
           <input
@@ -611,15 +731,17 @@ export function PaintApp() {
 
         <span
           className="flex items-center gap-2"
-          title="what lands on the canvas"
+          title="what the brush would set down here, through the pigment model"
         >
           <span
-            className="size-7 rounded-full border-2 border-black/40"
-            style={{ background: swatch }}
+            className="size-8 rounded-full border border-black/40"
+            style={{
+              background: swatch,
+              boxShadow:
+                "inset 0 2px 4px rgba(255,255,255,0.35), inset 0 -2px 4px rgba(0,0,0,0.22)",
+            }}
           />
-          <span className="text-[10px] uppercase tracking-wider text-muted">
-            mix
-          </span>
+          <span className="text-[10px] uppercase tracking-wider text-muted">mix</span>
         </span>
 
         <div className="ml-auto flex items-center gap-2">
@@ -627,11 +749,11 @@ export function PaintApp() {
             type="button"
             onClick={() => pickMode(mode === "paint" ? "smudge" : "paint")}
             aria-pressed={mode === "smudge"}
-            title="smudge: drag the paint around while it is wet, needs water"
+            title="smudge: drag the wet paint itself around, wettest right after a stroke"
             className={`px-2.5 py-1.5 rounded-md text-[11px] transition-colors duration-200 ${
               mode === "smudge"
                 ? "bg-accent/20 text-accent"
-                : "bg-black/5 text-secondary hover:bg-accent/10"
+                : "bg-white/5 text-secondary hover:bg-accent/10"
             }`}
           >
             smudge
@@ -640,43 +762,62 @@ export function PaintApp() {
             type="button"
             onClick={undo}
             disabled={undoCount === 0}
-            title="undo a stroke"
+            title={`back one stroke, ${UNDO_STEPS} kept`}
             className={`${btnCls} ${undoCount === 0 ? "opacity-40" : ""}`}
           >
             undo
           </button>
-          <button type="button" onClick={clearCanvas} title="start over" className={btnCls}>
+          <button type="button" onClick={clearCanvas} title="fresh paper" className={btnCls}>
             clear
           </button>
-          <button type="button" onClick={savePng} title="save a png" className={btnCls}>
+          <button
+            type="button"
+            onClick={savePng}
+            title="download the painting as a png"
+            className={btnCls}
+          >
             save
           </button>
         </div>
       </div>
 
-      {/* the canvas */}
-      <div className="relative rounded-lg border border-border overflow-hidden bg-black/10">
-        <canvas
-          ref={canvasRef}
-          width={W}
-          height={H}
-          className="block w-full touch-none cursor-crosshair"
-          onPointerDown={onCanvasDown}
-          onPointerMove={onCanvasMove}
-          onPointerUp={endStroke}
-          onPointerCancel={endStroke}
-          onPointerLeave={onCanvasLeave}
-        />
-        <div
-          ref={ringRef}
-          className="absolute left-0 top-0 pointer-events-none rounded-full border-2 border-white/70 mix-blend-difference"
-          style={{ display: "none" }}
-        />
+      {/* the sheet: warm paper inside the dark frame */}
+      <div
+        className="rounded-xl border border-[#2a2a2a] bg-[#111111] p-2"
+        style={{ boxShadow: "0 16px 44px -20px rgba(0,0,0,0.75)" }}
+      >
+        <div className="relative overflow-hidden rounded-[6px]">
+          <canvas
+            ref={canvasRef}
+            width={W}
+            height={H}
+            className="block w-full touch-none cursor-crosshair"
+            style={{ background: `rgb(${PAPER_RGB.join(", ")})` }}
+            onPointerDown={onCanvasDown}
+            onPointerMove={onCanvasMove}
+            onPointerUp={endStroke}
+            onPointerCancel={endStroke}
+            onPointerLeave={onCanvasLeave}
+          />
+          <div
+            className="pointer-events-none absolute inset-0 rounded-[6px]"
+            style={{
+              boxShadow:
+                "inset 0 3px 12px rgba(45,33,22,0.32), inset 0 1px 3px rgba(45,33,22,0.25)",
+            }}
+          />
+          <div
+            ref={ringRef}
+            className="absolute left-0 top-0 pointer-events-none rounded-full border-2 border-white/70 mix-blend-difference"
+            style={{ display: "none" }}
+          />
+        </div>
       </div>
 
       <p className="text-xs text-muted text-center">
-        slow strokes go on thick and fast ones stay thin, water thins the
-        paint, drag with smudge while it is wet
+        pick a pigment and drag on the paper. slow strokes load more paint
+        than quick ones, water thins the color and spreads it out, and smudge
+        drags the wet paint itself around while it is still damp.
       </p>
     </div>
   );
