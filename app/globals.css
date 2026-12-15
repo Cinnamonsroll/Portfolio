@@ -338,6 +338,21 @@ body {
   }
 }
 
+@keyframes lift-away {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  60% {
+    transform: translateY(-6px) scale(1.2);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-24px) scale(1.35) rotate(6deg);
+    opacity: 0;
+  }
+}
+
 .fade-in {
   animation: fade-in 0.6s ease-out both;
 }

@@ -4,6 +4,7 @@ import { crafts } from "@/lib/data/crafts";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { StickerApp } from "@/components/crafts/stickers/sticker-app";
+import { PaintApp } from "@/components/crafts/paint/paint-app";
 import { JsonLd } from "@/components/seo/json-ld";
 import { DiscordEmbed } from "@/components/seo/discord-embed";
 import { NAME } from "@/lib/constants";
@@ -127,6 +128,7 @@ export default async function CraftPage({
       </p>
 
       {slug === "stickers" && <StickerApp />}
+      {slug === "paint" && <PaintApp />}
     </main>
   );
 }

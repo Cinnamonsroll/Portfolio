@@ -15,7 +15,7 @@ const cards = [
   { title: "work" as const, key: "work" },
   { title: "words" as const, key: "words" },
   { title: "crafts" as const, key: "crafts" },
-  { title: "Contact me" as const, key: "contact" },
+  { title: "Contact" as const, key: "contact" },
 ];
 
 interface GridSectionProps {
@@ -153,7 +153,7 @@ const contactMethods = [
         width={265}
         height={265}
         unoptimized
-        className="size-4"
+        className="size-4 grayscale opacity-60 group-hover:grayscale-0 group-hover:opacity-100 transition-[filter,opacity] duration-300"
       />
     ),
   },
@@ -318,7 +318,7 @@ export function GridSection({ focusSlug, setFocusSlug }: GridSectionProps) {
           </div>
         );
 
-        const contactContent = title === "Contact me" && (
+        const contactContent = title === "Contact" && (
           <div className="flex flex-col gap-2">
             {contactMethods
               .filter((m) => m.featured)
@@ -427,7 +427,7 @@ export function GridSection({ focusSlug, setFocusSlug }: GridSectionProps) {
                 title !== "work" &&
                 title !== "words" &&
                 title !== "crafts" &&
-                title !== "Contact me"
+                title !== "Contact"
               }
             >
               {childContent}
