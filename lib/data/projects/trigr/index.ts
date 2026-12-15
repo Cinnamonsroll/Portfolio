@@ -10,7 +10,7 @@ const project: RawProject = {
     { src: "/projects/trigr/website.png", alt: "Trigr website" },
     { src: "/projects/trigr/app.png", alt: "Trigr app interface" },
   ],
-  date: { start: toDateString("2026-05-06") },
+  date: { start: toDateString("2026-05-06"), end: toDateString("2026-12-15") },
   links: [
     { name: "Website", url: "https://trigr.pancake.wtf" },
     { name: "GitHub", url: "https://github.com/TrigrApp" },
